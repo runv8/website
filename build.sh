@@ -30,7 +30,7 @@ OUT=${SITE_OUT:-$ROOT/public}
 fail() { echo "build.sh: $*" >&2; exit 1; }
 need() { command -v "$1" >/dev/null 2>&1 || fail "missing command: $1"; }
 
-for c in python3 cp mv rm mkdir sed find cut; do need "$c"; done
+for c in python3 cat cp mv rm rmdir mkdir sed find cut; do need "$c"; done
 
 # --- Hugo (extended) ---------------------------------------------------------
 HUGO_DIR=$CACHE/hugo-$HUGO_VERSION
@@ -40,7 +40,7 @@ have=
 case $have in
   "hugo v$HUGO_VERSION-"*) ;;
   *)
-  need curl; need tar; need sha256sum
+  need curl; need tar; need sha256sum; need uname
   case $(uname -s)-$(uname -m) in
     Linux-x86_64)          arch=amd64; want=$HUGO_SHA256_AMD64 ;;
     Linux-aarch64|Linux-arm64) arch=arm64; want=$HUGO_SHA256_ARM64 ;;
