@@ -15,14 +15,14 @@
 #
 # Invariants:
 #   - A build that exits with status 0 has put a whole tree that passed
-#     check.py at public/. A build started afterwards replaces it.
+#     check.py at public/. A later build moves it away before it builds.
 #   - The only thing this script deletes is the work directory (.work.XXXXXX in
 #     this directory) that it created itself. An old public/ is moved into the
 #     work directory first, and goes when the work directory goes.
 #   - Hugo is not unpacked before its checksum matches, and the theme is not
 #     checked out before the fetched commit is the pinned one.
 #   - A tree that fails check.py never becomes public/.
-# A second build started in the same checkout at the same time fails at once.
+# While one build holds the lock, any other build in the same checkout fails at once.
 set -eu
 umask 022
 

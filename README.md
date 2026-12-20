@@ -15,11 +15,11 @@ Hugo (extended, 0.172.4) and the hugo-book theme (v0.16.0) are not kept in this 
 
 `build.sh` builds in a temporary directory next to `public/` and keeps these promises:
 
-- A build that exits with status 0 has put a whole site that passed `check.py` at `public/`. A build started afterwards replaces it, and `public/` is absent while that build runs.
+- A build that exits with status 0 has put a whole site that passed `check.py` at `public/`. A later build moves that `public/` away before it builds, so `public/` is absent until that build succeeds.
 - The only thing it deletes is the temporary directory it created. An old `public/` is moved into that directory first, so it goes with it.
 - Hugo is not unpacked before its checksum matches, and the theme is not checked out before the fetched commit is the pinned one.
 - A site that fails `check.py` never becomes `public/`.
-- If two builds run in the same checkout at the same time, the one that comes later fails at once.
+- Two builds never run in the same checkout at once: while one holds the lock, any other fails at once.
 
 If a build stops before it reaches the `public/` step because a command is missing, an old `public/` stays where it was.
 
