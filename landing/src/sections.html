@@ -1,0 +1,136 @@
+<section class="code" aria-labelledby="why-h">
+  <div class="wrap">
+    <p class="eyebrow">Why runv8</p>
+    <h2 id="why-h">Serverless JavaScript, run as Kubernetes Pods.</h2>
+    <p class="sub">V8 isolates pack many small programs into one process. Kubernetes already knows how to place, heal, expose and observe workloads. runv8 joins the two: every isolate is a Pod.</p>
+    <div class="grid3">
+      <div class="card big">
+        <svg viewBox="0 0 36 36" aria-hidden="true"><path d="M18 3 31 10.500v15L18 33 5 25.500v-15z"/><circle cx="14" cy="18" r="2.500"/><circle cx="22" cy="18" r="2.500"/></svg>
+        <h3>Every isolate is a Pod</h3>
+        <p>Deployments, Services, probes, restarts and <code>kubectl logs</code> work as they do for the rest of your cluster. runv8 is a RuntimeClass, not another control plane.</p>
+      </div>
+      <div class="card big">
+        <svg viewBox="0 0 36 36" aria-hidden="true"><rect x="4" y="7" width="28" height="22" rx="4"/><circle cx="11" cy="14" r="2"/><circle cx="18" cy="14" r="2"/><circle cx="25" cy="14" r="2"/><circle cx="11" cy="22" r="2"/><circle cx="18" cy="22" r="2"/><circle cx="25" cy="22" r="2"/></svg>
+        <h3>Many Pods, one process</h3>
+        <p>Pods can share a Host, the process that holds V8, instead of each bringing a container of its own. Pods that share a Host can fail together, so sharing is for code you trust.</p>
+      </div>
+      <div class="card big">
+        <svg viewBox="0 0 36 36" aria-hidden="true"><path d="M5 18h26"/><circle cx="23" cy="18" r="4.500"/><path d="M5 11v14M31 11v14"/></svg>
+        <h3>Isolation is a dial</h3>
+        <p>Share a Host across a node, narrow it to a namespace or a Pod, or give a Pod a Host of its own with its own limits. The same product at every setting.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="dial-h">
+  <div class="wrap">
+    <p class="eyebrow">The isolation dial</p>
+    <h2 id="dial-h">Pack them tight, or keep them apart.</h2>
+    <p class="sub">The administrator of a node sets how widely Pods may share a Host. A Pod can only narrow that, or ask for a Host of its own. A shared Host is not a security boundary between its Pods.</p>
+    <div class="dial-ends"><span>denser</span><span>more isolated</span></div>
+    <div class="track" aria-hidden="true"></div>
+    <div class="dial">
+      <div class="stop">
+        <svg viewBox="0 0 160 100" aria-hidden="true"><rect class="h" x="10" y="15" width="140" height="70" rx="10"/><circle class="p" cx="45" cy="38" r="7"/><circle class="p" cx="80" cy="38" r="7"/><circle class="p" cx="115" cy="38" r="7"/><circle class="p" cx="45" cy="63" r="7"/><circle class="p" cx="80" cy="63" r="7"/><circle class="p" cx="115" cy="63" r="7"/></svg>
+        <code>group_by: node</code>
+        <p>Pods anywhere on the node may share a Host.</p>
+      </div>
+      <div class="stop">
+        <svg viewBox="0 0 160 100" aria-hidden="true"><rect class="h" x="10" y="15" width="65" height="70" rx="10"/><rect class="h" x="85" y="15" width="65" height="70" rx="10"/><circle class="p" cx="30" cy="38" r="7"/><circle class="p" cx="55" cy="38" r="7"/><circle class="p" cx="42.500" cy="63" r="7"/><circle class="p" cx="105" cy="38" r="7"/><circle class="p" cx="130" cy="38" r="7"/><circle class="p" cx="117.500" cy="63" r="7"/></svg>
+        <code>group_by: namespace</code>
+        <p>Pods may share a Host only inside their namespace.</p>
+      </div>
+      <div class="stop">
+        <svg viewBox="0 0 160 100" aria-hidden="true"><rect class="h" x="10" y="15" width="40" height="32" rx="8"/><rect class="h" x="60" y="15" width="40" height="32" rx="8"/><rect class="h" x="110" y="15" width="40" height="32" rx="8"/><rect class="h" x="10" y="53" width="40" height="32" rx="8"/><rect class="h" x="60" y="53" width="40" height="32" rx="8"/><rect class="h" x="110" y="53" width="40" height="32" rx="8"/><circle class="p" cx="30" cy="31" r="7"/><circle class="p" cx="80" cy="31" r="7"/><circle class="p" cx="130" cy="31" r="7"/><circle class="p" cx="30" cy="69" r="7"/><circle class="p" cx="80" cy="69" r="7"/><circle class="p" cx="130" cy="69" r="7"/></svg>
+        <code>group_by: pod</code>
+        <p>A Host process for each Pod.</p>
+      </div>
+      <div class="stop">
+        <svg viewBox="0 0 160 100" aria-hidden="true"><rect class="lim" x="30" y="8" width="100" height="84" rx="14"/><rect class="h" x="45" y="22" width="70" height="56" rx="10"/><circle class="p c" cx="80" cy="50" r="8"/></svg>
+        <code>runv8-dedicated</code>
+        <p>A Host in the Pod's own cgroup, with the Pod's CPU and memory limits.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="code" aria-labelledby="code-h">
+  <div class="wrap">
+    <p class="eyebrow">Write a function. Apply a Pod.</p>
+    <h2 id="code-h">Your module exports <code style="font-size:.9em;color:var(--mint)">handle</code>. Kubernetes does the rest.</h2>
+    <p class="sub">Once runv8 is installed on the node, one line of the Pod's spec chooses it.</p>
+    <div class="panes">
+      <div class="pane">
+        <div class="bar-top"><b></b><b></b><b></b><span>app.js</span></div>
+<pre><span class="k">export function</span> <span class="f">handle</span>(request) {
+  <span class="k">return</span> {
+    status: <span class="n">200</span>,
+    headers: { <span class="s">"content-type"</span>: <span class="s">"text/plain"</span> },
+    body: <span class="s">`hello: ${request.method} ${request.url}\n`</span>,
+  };
+}</pre>
+      </div>
+      <div class="pane">
+        <div class="bar-top"><b></b><b></b><b></b><span>app.yaml (excerpt)</span></div>
+<pre><span class="f">kind</span>: Deployment
+<span class="f">spec</span>:
+  <span class="f">replicas</span>: <span class="n">2</span>
+  <span class="f">template</span>:
+    <span class="f">spec</span>:
+<span class="mark">      <span class="f">runtimeClassName</span>: <span class="s">runv8-shared</span></span>
+      <span class="f">containers</span>:
+      - <span class="f">name</span>: app
+        <span class="f">image</span>: app:1</pre>
+      </div>
+      <div class="pane term">
+        <div class="bar-top"><b></b><b></b><b></b><span>terminal</span></div>
+<pre><span class="p">$ </span>kubectl apply -f app.yaml
+<span class="o">deployment.apps/app created</span>
+<span class="p">$ </span>kubectl get pods
+<span class="o">NAME                  READY   STATUS    RESTARTS   AGE
+app-86745d7666-bwwks  1/1     Running   0          2s
+app-86745d7666-fmvb8  1/1     Running   0          2s</span></pre>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="road-h">
+  <div class="wrap">
+    <p class="eyebrow">Where it is going</p>
+    <h2 id="road-h">A small core today. A platform next.</h2>
+    <p class="sub">runv8 is young. This is what works now and what comes after it.</p>
+    <div class="road">
+      <div class="col">
+        <h3>Today<span>v0.1</span></h3>
+        <ul>
+          <li>HTTP handlers written in JavaScript, served by V8 isolates.</li>
+          <li>Shared Hosts and dedicated Hosts, chosen per Pod.</li>
+          <li>An image from one <code>.js</code> file, with <code>runv8-image</code>.</li>
+          <li>Single-node k3s with containerd, on Linux x86-64.</li>
+        </ul>
+      </div>
+      <div class="col next">
+        <h3>Next</h3>
+        <ul>
+          <li><code>fetch</code> and asynchronous handlers.</li>
+          <li>Scale to zero, and back on the first request.</li>
+          <li>CRI-O, beside containerd.</li>
+          <li>Clusters of more than one node.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="closing code" aria-labelledby="go-h">
+  <div class="wrap">
+    <h2 id="go-h">Build it, install it, <span style="color:var(--mint)">apply a Pod.</span></h2>
+    <p class="sub">The docs take a single-node k3s from nothing to a Deployment of isolates behind a Service.</p>
+    <div class="cta">
+      <a class="btn primary" href="/docs/">Read the docs</a>
+      <a class="btn ghost" href="https://github.com/runv8/runv8">Star on GitHub</a>
+    </div>
+  </div>
+</section>

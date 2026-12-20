@@ -1,0 +1,46 @@
+baseURL = 'https://runv8.dev/docs/'
+title = 'runv8'
+locale = 'en'
+
+# Keep the output free of generator tags, git data and extra pages.
+disableHugoGeneratorInject = true
+enableGitInfo = false
+enableRobotsTXT = false
+disableKinds = ['rss', 'taxonomy', 'term', 'sitemap']
+
+[outputs]
+home = ['html']
+page = ['html']
+section = ['html']
+
+[params]
+BookTheme = 'dark'
+BookToC = true
+BookSection = '/'
+BookSearch = true
+BookComments = false
+BookServiceWorker = false
+BookPortableLinks = false
+# No edit link and no last-change link (BookEditLink / BookLastChangeLink unset).
+
+# The theme (hugo-book, pinned by build.sh) is used unmodified. Only its
+# unused static files (mermaid, katex, asciinema, its favicon) are left out.
+[module]
+  [[module.imports]]
+    path = 'hugo-book'
+    [[module.imports.mounts]]
+      source = 'static'
+      target = 'static'
+      files = ['! mermaid.min.js', '! katex/**', '! asciinema/**', '! favicon.svg']
+    [[module.imports.mounts]]
+      source = 'assets'
+      target = 'assets'
+    [[module.imports.mounts]]
+      source = 'layouts'
+      target = 'layouts'
+    [[module.imports.mounts]]
+      source = 'i18n'
+      target = 'i18n'
+    [[module.imports.mounts]]
+      source = 'archetypes'
+      target = 'archetypes'
