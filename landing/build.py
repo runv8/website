@@ -99,13 +99,21 @@ def landing():
 
 def not_found(s):
     """The 404 page, made from the landing page s (its icon, fonts, colours, logo and links)."""
-    icon = re.search(r'<link rel="icon"[^>]*>', s).group(0)
-    faces = re.findall(r'@font-face\{[^}]*\}', s)
-    sans = re.search(r'--sans:[^;]*;', s).group(0)
-    mono = re.search(r'--mono:[^;]*;', s).group(0)
-    preload = re.search(r'<link rel="preload"[^>]*>', s).group(0)
-    brand = re.search(r'<a class="brand".*?</a>', s, re.S).group(0)
-    links = re.search(r'<nav class="links".*?</nav>', s, re.S).group(0)
+    def grab(pattern, flags=0):
+        found = re.findall(pattern, s, flags)
+        if not found:
+            sys.exit('build.py: no match of %r in src/index.html' % pattern)
+        return found[0]
+
+    icon = grab(r'<link rel="icon"[^>]*>')
+    faces = re.findall(r'@font-face\s*\{[^}]*\}', s)
+    if len(faces) != 2:  # Red Hat Text and Red Hat Mono
+        sys.exit('build.py: expected 2 @font-face rules in src/index.html, found %d' % len(faces))
+    sans = grab(r'--sans:[^;]*;')
+    mono = grab(r'--mono:[^;]*;')
+    preload = grab(r'<link rel="preload"[^>]*>')
+    brand = grab(r'<a class="brand".*?</a>', re.S)
+    links = grab(r'<nav class="links".*?</nav>', re.S)
     faces_css = chr(10).join(faces)
     return f'''<!doctype html>
 <html lang="en">

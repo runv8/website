@@ -1,20 +1,25 @@
 #!/usr/bin/env python3
 """Check a built site.
 
-Usage: check.py [site-dir]        (default: public/ next to this file)
+Usage: check.py <site-dir>
 
 Checks:
-  - every internal reference (links, scripts, images, fonts, icons) points at a
-    file that exists, and every #anchor at an id that exists;
-  - the output has no absolute build paths, source map references, generator
+  - every internal reference points at a file inside the site, and every
+    #anchor at an id that exists. References are read from HTML and SVG
+    attributes (href, src, srcset, xlink:href, url(...) in any attribute), from
+    <style> blocks, from CSS files and from manifest.json. Absolute URLs on the
+    site's own host count as internal;
+  - the output has no build-machine paths, source map references, generator
     tags or ISO timestamps;
-  - the only email-like string is the one in third-party-notices.txt;
+  - the only email-like string is one known line of third-party-notices.txt;
   - the files the host needs (404.html, _headers, ...) are there.
 
 Exit status is 0 when everything passes.
 """
+import hashlib
 import json
 import os
+import posixpath
 import re
 import sys
 from html.parser import HTMLParser
@@ -22,27 +27,36 @@ from urllib.parse import unquote, urljoin, urlparse
 
 HOST = 'runv8.dev'
 BASE = 'https://' + HOST + '/'
+DEFAULT_PORT = {'http': 80, 'https': 443}
 REQUIRED = ['index.html', '404.html', 'docs/index.html', 'docs/404.html', '_headers',
             'LICENSE.txt', 'third-party-notices.txt', 'fonts/OFL.txt']
 BINARY = ('.woff2', '.png')
 
 EMAIL = re.compile(rb'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}')
+# The one line that may hold an email-like string, by file: the SHA-256 of the whole line.
+EMAIL_LINES = {'third-party-notices.txt': '56cf217c303ba47c266a34951e8b84fef21e3de476bd7d36af85f5ba2c2255af'}
 LEAKS = [
-    ('absolute path /home/', rb'/home/'),
-    ('absolute path /tmp/', rb'/tmp/'),
+    # /var/lib/rancher/ is the k3s directory the deploy guide tells readers to use.
+    ('build-machine path', rb'(?<![\w.:/~-])/(?:(?:home|tmp|root|opt|Users|mnt|workspace)/|var/(?!lib/rancher/))'),
     ('sourceMappingURL', rb'sourceMappingURL'),
-    ('generator meta tag', rb'<meta\s+name="?generator'),
+    ('generator meta tag', rb'(?is)<meta\b[^>]*?\bname\s*=\s*["\']?\s*generator\b'),
     ('ISO timestamp', rb'\b\d{4}-\d\d-\d\d[T ]\d\d:\d\d'),
     ('clock time', rb'\b\d\d:\d\d:\d\d\b'),
 ]
-# Files that may hold an email-like string, with how many.
-EMAIL_ALLOWED = {'third-party-notices.txt': 1}
+CSS_URL = re.compile(r'url\(\s*(?:"([^"]*)"|\'([^\']*)\'|([^)\s"\']*))\s*\)')
+
+
+def css_urls(text):
+    return [next(g for g in m.groups() if g is not None) for m in CSS_URL.finditer(text)]
 
 
 class Page(HTMLParser):
+    """The ids and the references of an HTML or SVG file."""
+
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.ids, self.refs = set(), []
+        self._style = False
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
@@ -50,11 +64,23 @@ class Page(HTMLParser):
             self.ids.add(a['id'])
         if tag == 'a' and 'name' in a:
             self.ids.add(a['name'])
-        for k in ('href', 'src', 'poster'):
+        for k in ('href', 'xlink:href', 'src', 'poster'):
             if a.get(k) is not None:
                 self.refs.append(a[k])
         if a.get('srcset'):
-            self.refs += [p.strip().split()[0] for p in a['srcset'].split(',')]
+            self.refs += [p.strip().split()[0] for p in a['srcset'].split(',') if p.strip()]
+        for v in a.values():
+            if v and 'url(' in v:
+                self.refs += css_urls(v)
+        self._style = tag == 'style'
+
+    def handle_endtag(self, tag):
+        if tag == 'style':
+            self._style = False
+
+    def handle_data(self, data):
+        if self._style:
+            self.refs += css_urls(data)
 
 
 def files(root):
@@ -64,82 +90,101 @@ def files(root):
             yield p, os.path.relpath(p, root).replace(os.sep, '/')
 
 
-def resolve(root, path):
-    """The file a URL path serves, or None."""
-    cand = os.path.join(root, unquote(path).lstrip('/'))
+def read(path):
+    with open(path, encoding='utf-8') as f:
+        return f.read()
+
+
+def resolve(real_root, url_path):
+    """(file, None) for a URL path that names a file inside the site, else (None, reason)."""
+    parts = unquote(url_path).lstrip('/').split('/')
+    if '..' in parts or any('\0' in x for x in parts):
+        return None, 'path leaves the site'
+    cand = os.path.join(real_root, *parts)
     if os.path.isdir(cand):
         cand = os.path.join(cand, 'index.html')
-    return cand if os.path.isfile(cand) else None
+    real = os.path.realpath(cand)
+    if real != real_root and not real.startswith(real_root + os.sep):
+        return None, 'path leaves the site'
+    return (real, None) if os.path.isfile(real) else (None, 'no such file')
 
 
 def check_links(root, problems):
+    real_root = os.path.realpath(root)
     pages = {}
     for p, rel in files(root):
-        if rel.endswith('.html'):
+        if rel.endswith(('.html', '.svg')):
             pg = Page()
-            pg.feed(open(p, encoding='utf-8').read())
-            pages[rel] = pg
-    n = 0
+            pg.feed(read(p))
+            pages[os.path.realpath(p)] = (rel, pg)
+    count = 0
 
     def check(source, url, base):
-        nonlocal n
+        nonlocal count
         url = url.strip()
         if not url or url.startswith(('mailto:', 'data:', 'javascript:', 'tel:')):
             return
         u = urlparse(urljoin(base, url))
-        if u.netloc != HOST:
-            return  # external: not fetched
-        n += 1
-        target = resolve(root, u.path)
+        if u.scheme not in DEFAULT_PORT or (u.hostname or '').lower() != HOST:
+            return  # not this site: not fetched
+        try:
+            port = u.port
+        except ValueError:
+            port = -1
+        if port not in (None, DEFAULT_PORT[u.scheme]):
+            return
+        count += 1
+        target, why = resolve(real_root, u.path)
         if target is None:
-            problems.append('broken link in %s: %s (no such file)' % (source, url))
-        elif u.fragment and target.endswith('.html'):
-            pg = pages.get(os.path.relpath(target, root).replace(os.sep, '/'))
-            if pg is None or unquote(u.fragment) not in pg.ids:
-                problems.append('broken link in %s: %s (no such anchor)' % (source, url))
+            problems.append('broken reference in %s: %s (%s)' % (source, url, why))
+        elif u.fragment and target in pages and unquote(u.fragment) not in pages[target][1].ids:
+            problems.append('broken reference in %s: %s (no such anchor)' % (source, url))
 
-    for rel, pg in sorted(pages.items()):
+    for rel, pg in sorted(pages.values(), key=lambda x: x[0]):
         base = BASE + (rel[:-len('index.html')] if rel.endswith('index.html') else rel)
         for ref in pg.refs:
             check(rel, ref, base)
     for p, rel in files(root):
         base = BASE + rel
         if rel.endswith('.css'):
-            for m in re.finditer(r'url\(\s*[\'"]?([^)\'"]+)', open(p, encoding='utf-8').read()):
-                check(rel, m.group(1), base)
-        elif rel.endswith('manifest.json'):
-            m = json.load(open(p, encoding='utf-8'))
+            for ref in css_urls(read(p)):
+                check(rel, ref, base)
+        elif posixpath.basename(rel) == 'manifest.json':
+            m = json.loads(read(p))
             for ref in [m.get('start_url'), m.get('scope')] + [i['src'] for i in m.get('icons', [])]:
                 if ref:
                     check(rel, ref, base)
-    return len(pages), n
+    return len(pages), count
 
 
 def check_leaks(root, problems):
-    emails = {}
-    for p, rel in files(root):
-        if rel.endswith(BINARY):
-            continue
-        data = open(p, 'rb').read()
-        for name, pat in LEAKS:
-            if re.search(pat, data):
-                problems.append('%s in %s' % (name, rel))
-        count = len(EMAIL.findall(data))
-        if count:
-            emails[rel] = count
-    if emails != EMAIL_ALLOWED:
-        problems.append('email-like strings: found %s, expected %s' % (emails, EMAIL_ALLOWED))
+    allowed_seen = set()
     for p, rel in files(root):
         if rel.endswith('.map'):
             problems.append('source map shipped: ' + rel)
+        if rel.endswith(BINARY):
+            continue
+        with open(p, 'rb') as f:
+            data = f.read()
+        for name, pat in LEAKS:
+            if re.search(pat, data):
+                problems.append('%s in %s' % (name, rel))
+        for n, line in enumerate(data.split(b'\n'), 1):
+            if EMAIL.search(line):
+                if hashlib.sha256(line).hexdigest() == EMAIL_LINES.get(rel):
+                    allowed_seen.add(rel)
+                else:
+                    problems.append('email-like string in %s line %d' % (rel, n))
+    for rel in EMAIL_LINES:
+        if rel not in allowed_seen:
+            problems.append('the known email line is missing from ' + rel)
 
 
 def main():
-    root = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else
-                           os.path.join(os.path.dirname(os.path.abspath(__file__)), 'public'))
-    if not os.path.isdir(root):
-        print('check.py: no such directory: ' + root, file=sys.stderr)
+    if len(sys.argv) != 2 or not os.path.isdir(sys.argv[1]):
+        print('usage: check.py <site-dir>', file=sys.stderr)
         return 2
+    root = os.path.abspath(sys.argv[1])
     problems = []
     for rel in REQUIRED:
         if not os.path.isfile(os.path.join(root, rel)):
@@ -147,10 +192,10 @@ def main():
     pages, refs = check_links(root, problems)
     check_leaks(root, problems)
     total = sum(1 for _ in files(root))
-    print('%d files, %d html pages, %d internal references checked' % (total, pages, refs))
+    print('check: %d files, %d html/svg files, %d internal references' % (total, pages, refs))
     for p in problems:
-        print('FAIL ' + p)
-    print('%d problem(s)' % len(problems))
+        print('check: FAIL ' + p)
+    print('check: %d problem(s)' % len(problems))
     return 1 if problems else 0
 
 
