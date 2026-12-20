@@ -13,10 +13,15 @@
 #   4. static/ (fonts, _headers, third-party notices) and LICENSE.txt are copied in.
 #   5. check.py checks the result. Only a site that passes becomes public/.
 #
-# The work happens in a directory named .work.<pid> in this directory, removed
-# on exit. public/ is removed at the start, so a build that fails leaves none.
-# Two builds in the same checkout at the same time are not supported: the one
-# that finishes second fails.
+# Invariants:
+#   - Exit status 0 means public/ is a whole tree that passed check.py.
+#   - The only thing this script deletes is the work directory (.work.XXXXXX in
+#     this directory) that it created itself. An old public/ is moved into the
+#     work directory first, and goes when the work directory goes.
+#   - Hugo is not unpacked before its checksum matches, and the theme is not
+#     checked out before the fetched commit is the pinned one.
+#   - A tree that fails check.py never becomes public/.
+# Builds in the same checkout at the same time are not supported.
 set -eu
 umask 022
 
@@ -28,7 +33,7 @@ THEME_COMMIT=c3319fd7fa8fa18f8f2c3dcaa4f7193652f88b15   # tag v0.16.0
 
 fail() { echo "build.sh: $*" >&2; exit 1; }
 
-for c in python3 curl tar sha256sum git uname env mkdir rm rmdir cp mv sed find; do
+for c in python3 curl tar sha256sum git uname env mkdir mktemp rm rmdir cp mv sed find; do
   command -v "$c" >/dev/null 2>&1 || fail "missing command: $c"
 done
 case $(uname -s)-$(uname -m) in
@@ -45,13 +50,13 @@ ROOT=$PWD
 [ "$ROOT" != / ] || fail "build.sh must not sit in the root directory"
 [ -f "$ROOT/build.sh" ] || fail "run this script as: sh build.sh"
 
-WORK=$ROOT/.work.$$
+WORK=$(mktemp -d "$ROOT/.work.XXXXXX") || fail "cannot create a work directory in $ROOT"
 cleanup() { rm -rf "$WORK"; }
 trap cleanup EXIT
 trap 'exit 1' INT TERM HUP
 
-rm -rf "$ROOT/public"
-mkdir "$WORK" "$WORK/bin" "$WORK/hugo-book" "$WORK/stage"
+if [ -e "$ROOT/public" ]; then mv -T "$ROOT/public" "$WORK/old-public" || fail "cannot move public/ aside"; fi
+mkdir "$WORK/bin" "$WORK/hugo-book" "$WORK/stage"
 
 echo "build.sh: fetching Hugo $HUGO_VERSION"
 name=hugo_extended_${HUGO_VERSION}_linux-$arch.tar.gz
@@ -68,8 +73,9 @@ theme() { env GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG
   git -C "$WORK/hugo-book" "$@"; }
 theme init -q --template= \
   && theme fetch -q --depth 1 "$THEME_REPO" "$THEME_COMMIT" \
-  && theme checkout -q FETCH_HEAD \
-  && [ "$(theme rev-parse HEAD)" = "$THEME_COMMIT" ] \
+  && fetched=$(theme rev-parse FETCH_HEAD) \
+  && [ "$fetched" = "$THEME_COMMIT" ] \
+  && theme checkout -q "$THEME_COMMIT" \
   || fail "cannot fetch the theme at $THEME_COMMIT"
 
 # Hugo runs on a copy of docs/ and with a fixed environment, so nothing is left

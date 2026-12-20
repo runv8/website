@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Check a built site.
 
+This finds leftovers that slipped into the built site by accident (broken links,
+build-machine paths, unexpected email addresses and the like). It is not a
+defence against anyone writing things on purpose to get past it.
+
 Usage: check.py <site-dir>
 
 Checks:
@@ -17,13 +21,14 @@ Checks:
 Exit status is 0 when everything passes.
 """
 import hashlib
+import html
 import json
 import os
 import posixpath
 import re
 import sys
 from html.parser import HTMLParser
-from urllib.parse import unquote, urljoin, urlparse
+from urllib.parse import unquote, urljoin, urlsplit
 
 HOST = 'runv8.dev'
 BASE = 'https://' + HOST + '/'
@@ -32,13 +37,14 @@ REQUIRED = ['index.html', '404.html', 'docs/index.html', 'docs/404.html', '_head
             'LICENSE.txt', 'third-party-notices.txt', 'fonts/OFL.txt']
 BINARY = ('.woff2', '.png')
 
-EMAIL = re.compile(rb'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}')
-# The one path of the deploy guide that is under /var/ (docs/content/deploy.md).
-ALLOWED_PATHS = [b'/var/lib/rancher/k3s/agent/etc/containerd/config-v3.toml.d/runv8.toml']
+EMAIL = re.compile(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}')
+# The one path of the deploy guide that is under /var/ (docs/content/deploy.md),
+# allowed only when nothing that continues a path follows it.
+ALLOWED_PATH = re.compile(rb'/var/lib/rancher/k3s/agent/etc/containerd/config-v3\.toml\.d/runv8\.toml(?![\w./-])')
 # The one line that may hold an email-like string, by file: the SHA-256 of the whole line.
 EMAIL_LINES = {'third-party-notices.txt': '56cf217c303ba47c266a34951e8b84fef21e3de476bd7d36af85f5ba2c2255af'}
 LEAKS = [
-    ('build-machine path', rb'(?<![\w.:~-])/(?:home|tmp|root|opt|Users|mnt|workspace|var)/'),
+    ('build-machine path', rb'(?<![\w.~-])/(?:home|tmp|root|opt|Users|mnt|workspace|var)/'),
     ('sourceMappingURL', rb'sourceMappingURL'),
     ('generator meta tag', rb'(?is)<meta\b[^>]*?\bname\s*=\s*["\']?\s*generator\b'),
     ('ISO timestamp', rb'\b\d{4}-\d\d-\d\d[T ]\d\d:\d\d'),
@@ -71,7 +77,7 @@ class Page(HTMLParser):
         if a.get('srcset'):
             self.refs += [p.strip().split()[0] for p in a['srcset'].split(',') if p.strip()]
         for v in a.values():
-            if v and 'url(' in v:
+            if v:
                 self.refs += css_urls(v)
         self._style = tag == 'style'
 
@@ -84,8 +90,12 @@ class Page(HTMLParser):
             self.refs += css_urls(data)
 
 
+def _raise(error):
+    raise error
+
+
 def files(root):
-    for d, _, names in os.walk(root):
+    for d, _, names in os.walk(root, onerror=_raise):
         for n in sorted(names):
             p = os.path.join(d, n)
             yield p, os.path.relpath(p, root).replace(os.sep, '/')
@@ -125,15 +135,15 @@ def check_links(root, problems):
         url = url.strip()
         if not url or url.startswith(('mailto:', 'data:', 'javascript:', 'tel:')):
             return
-        u = urlparse(urljoin(base, url))
+        u = urlsplit(urljoin(base, url))
         if u.scheme not in DEFAULT_PORT or (u.hostname or '').lower() != HOST:
             return  # not this site: not fetched
         try:
             port = u.port
         except ValueError:
-            problems.append('broken reference in %s: %s (invalid port)' % (source, url))
-            return
+            port = -1
         if port not in (None, DEFAULT_PORT[u.scheme]):
+            problems.append('broken reference in %s: %s (port not allowed)' % (source, url))
             return
         count += 1
         target, why = resolve(real_root, u.path)
@@ -168,15 +178,15 @@ def check_leaks(root, problems):
             continue
         with open(p, 'rb') as f:
             data = f.read()
-        scan = data
-        for path in ALLOWED_PATHS:
-            scan = scan.replace(path, b'')
+        scan = ALLOWED_PATH.sub(b'', data)
         for name, pat in LEAKS:
             if re.search(pat, scan):
                 problems.append('%s in %s' % (name, rel))
-        emails += len(EMAIL.findall(data))
-        known += sum(1 for line in data.split(b'\n')
-                     if EMAIL.search(line) and hashlib.sha256(line).hexdigest() == EMAIL_LINES.get(rel))
+        # Email addresses are looked for in the text as a browser shows it (&#64; is @).
+        text = html.unescape(data.decode('utf-8', 'replace'))
+        emails += len(EMAIL.findall(text))
+        known += sum(1 for line in text.split('\n')
+                     if EMAIL.search(line) and hashlib.sha256(line.encode()).hexdigest() == EMAIL_LINES.get(rel))
     if emails != 1 or known != 1:
         problems.append('email-like strings: %d in the site, the known line %d times (expected 1 and 1)' % (emails, known))
 
