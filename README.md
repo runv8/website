@@ -13,9 +13,9 @@ sh check.sh    # checks public/ again: links, anchors, and leftovers
 
 Hugo (extended, 0.172.4) and the hugo-book theme (v0.16.0) are not kept in this repository. Every build fetches them at pinned versions, so it needs network access: the Hugo archive is checked against a pinned SHA-256 before it is unpacked, and the theme is fetched at a pinned commit. The fetch supports Linux on amd64 and arm64 only.
 
-`build.sh` builds in a temporary directory next to `public/` and keeps four promises:
+`build.sh` builds in a temporary directory next to `public/` and keeps these promises:
 
-- If it exits with status 0, `public/` is a whole site that passed `check.py`.
+- A build that exits with status 0 has put a whole site that passed `check.py` at `public/`. A build started afterwards replaces it, and `public/` is absent while that build runs.
 - The only thing it deletes is the temporary directory it created. An old `public/` is moved into that directory first, so it goes with it.
 - Hugo is not unpacked before its checksum matches, and the theme is not checked out before the fetched commit is the pinned one.
 - A site that fails `check.py` never becomes `public/`.

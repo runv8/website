@@ -14,7 +14,8 @@
 #   5. check.py checks the result. Only a site that passes becomes public/.
 #
 # Invariants:
-#   - Exit status 0 means public/ is a whole tree that passed check.py.
+#   - A build that exits with status 0 has put a whole tree that passed
+#     check.py at public/. A build started afterwards replaces it.
 #   - The only thing this script deletes is the work directory (.work.XXXXXX in
 #     this directory) that it created itself. An old public/ is moved into the
 #     work directory first, and goes when the work directory goes.
