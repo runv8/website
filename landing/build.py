@@ -99,16 +99,15 @@ def landing():
 
 def not_found(s):
     """The 404 page, made from the landing page s (its icon, fonts, colours, logo and links)."""
-    def grab(pattern, flags=0):
+    def grab(pattern, flags=0, count=1):
+        """The matches of pattern in the landing page; exactly count of them, or the build fails."""
         found = re.findall(pattern, s, flags)
-        if not found:
-            sys.exit('build.py: no match of %r in src/index.html' % pattern)
-        return found[0]
+        if len(found) != count:
+            sys.exit('build.py: expected %d match(es) of %r in src/index.html, found %d' % (count, pattern, len(found)))
+        return found[0] if count == 1 else found
 
     icon = grab(r'<link rel="icon"[^>]*>')
-    faces = re.findall(r'@font-face\s*\{[^}]*\}', s)
-    if len(faces) != 2:  # Red Hat Text and Red Hat Mono
-        sys.exit('build.py: expected 2 @font-face rules in src/index.html, found %d' % len(faces))
+    faces = grab(r'@font-face\s*\{[^}]*\}', count=2)  # Red Hat Text and Red Hat Mono
     sans = grab(r'--sans:[^;]*;')
     mono = grab(r'--mono:[^;]*;')
     preload = grab(r'<link rel="preload"[^>]*>')

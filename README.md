@@ -7,13 +7,13 @@ sh build.sh    # writes the site to public/
 sh check.sh    # checks public/ again: links, anchors, and leftovers
 ```
 
-`build.sh` needs `python3`, `git`, `tar`, `sha256sum` and the usual shell tools, and `curl` when it has to download. It checks the site before it replaces `public/`, and it fails if the check fails.
+`build.sh` needs `python3`, `curl`, `git`, `tar`, `sha256sum` and the usual shell tools.
 
-## Fetched tools and the cache
+## Fetched tools
 
-Hugo (extended, 0.172.4) and the hugo-book theme (v0.16.0) are not kept in this repository. `build.sh` fetches them at pinned versions: the Hugo archive, checked against a pinned SHA-256, and the theme as a git repository holding one pinned commit. The fetch supports Linux on amd64 and arm64 only.
+Hugo (extended, 0.172.4) and the hugo-book theme (v0.16.0) are not kept in this repository. Every build fetches them at pinned versions, so it needs network access: the Hugo archive is checked against a pinned SHA-256 before it is unpacked, and the theme is fetched at a pinned commit. The fetch supports Linux on amd64 and arm64 only.
 
-They are kept in `.cache/`: the Hugo archive and the theme repository, nothing else. Both are checked on every build. A cache entry that does not match is fetched again, so deleting `.cache/` is always safe. Once `.cache/` is filled, a build needs no network. Builds in the same checkout run one after another.
+`build.sh` removes `public/` first, builds in a temporary directory next to it, and checks the result. Only a site that passes the check becomes `public/`, so a failed build leaves no `public/`. Do not run two builds in the same checkout at once.
 
 ## Layout
 

@@ -33,17 +33,18 @@ REQUIRED = ['index.html', '404.html', 'docs/index.html', 'docs/404.html', '_head
 BINARY = ('.woff2', '.png')
 
 EMAIL = re.compile(rb'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}')
+# The one path of the deploy guide that is under /var/ (docs/content/deploy.md).
+ALLOWED_PATHS = [b'/var/lib/rancher/k3s/agent/etc/containerd/config-v3.toml.d/runv8.toml']
 # The one line that may hold an email-like string, by file: the SHA-256 of the whole line.
 EMAIL_LINES = {'third-party-notices.txt': '56cf217c303ba47c266a34951e8b84fef21e3de476bd7d36af85f5ba2c2255af'}
 LEAKS = [
-    # /var/lib/rancher/ is the k3s directory the deploy guide tells readers to use.
-    ('build-machine path', rb'(?<![\w.:/~-])/(?:(?:home|tmp|root|opt|Users|mnt|workspace)/|var/(?!lib/rancher/))'),
+    ('build-machine path', rb'(?<![\w.:~-])/(?:home|tmp|root|opt|Users|mnt|workspace|var)/'),
     ('sourceMappingURL', rb'sourceMappingURL'),
     ('generator meta tag', rb'(?is)<meta\b[^>]*?\bname\s*=\s*["\']?\s*generator\b'),
     ('ISO timestamp', rb'\b\d{4}-\d\d-\d\d[T ]\d\d:\d\d'),
     ('clock time', rb'\b\d\d:\d\d:\d\d\b'),
 ]
-CSS_URL = re.compile(r'url\(\s*(?:"([^"]*)"|\'([^\']*)\'|([^)\s"\']*))\s*\)')
+CSS_URL = re.compile(r'url\(\s*(?:"([^"]*)"|\'([^\']*)\'|([^)\s"\']*))\s*\)', re.I)
 
 
 def css_urls(text):
@@ -130,7 +131,8 @@ def check_links(root, problems):
         try:
             port = u.port
         except ValueError:
-            port = -1
+            problems.append('broken reference in %s: %s (invalid port)' % (source, url))
+            return
         if port not in (None, DEFAULT_PORT[u.scheme]):
             return
         count += 1
@@ -158,7 +160,7 @@ def check_links(root, problems):
 
 
 def check_leaks(root, problems):
-    allowed_seen = set()
+    emails = known = 0  # email-like strings in the site; times the known line appears
     for p, rel in files(root):
         if rel.endswith('.map'):
             problems.append('source map shipped: ' + rel)
@@ -166,18 +168,17 @@ def check_leaks(root, problems):
             continue
         with open(p, 'rb') as f:
             data = f.read()
+        scan = data
+        for path in ALLOWED_PATHS:
+            scan = scan.replace(path, b'')
         for name, pat in LEAKS:
-            if re.search(pat, data):
+            if re.search(pat, scan):
                 problems.append('%s in %s' % (name, rel))
-        for n, line in enumerate(data.split(b'\n'), 1):
-            if EMAIL.search(line):
-                if hashlib.sha256(line).hexdigest() == EMAIL_LINES.get(rel):
-                    allowed_seen.add(rel)
-                else:
-                    problems.append('email-like string in %s line %d' % (rel, n))
-    for rel in EMAIL_LINES:
-        if rel not in allowed_seen:
-            problems.append('the known email line is missing from ' + rel)
+        emails += len(EMAIL.findall(data))
+        known += sum(1 for line in data.split(b'\n')
+                     if EMAIL.search(line) and hashlib.sha256(line).hexdigest() == EMAIL_LINES.get(rel))
+    if emails != 1 or known != 1:
+        problems.append('email-like strings: %d in the site, the known line %d times (expected 1 and 1)' % (emails, known))
 
 
 def main():
