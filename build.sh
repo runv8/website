@@ -54,6 +54,8 @@ until mkdir "$CACHE/lock" 2>/dev/null; do
   sleep 1
 done
 LOCKED=1
+# A build that fails leaves no public/ behind, so an old site is never served by mistake.
+rm -rf "$PUBLIC"
 WORK=$(mktemp -d "$CACHE/work.XXXXXX")
 mkdir "$WORK/bin" "$WORK/themes" "$WORK/home" "$WORK/tmp" "$WORK/hugo-cache" "$WORK/stage"
 
@@ -129,6 +131,5 @@ cp "$ROOT/LICENSE" "$STAGE/LICENSE.txt"
 
 python3 -I "$ROOT/check.py" "$STAGE" || fail "the built site did not pass check.py"
 
-rm -rf "$PUBLIC"
 mv "$STAGE" "$PUBLIC"
 echo "build.sh: wrote $PUBLIC"
