@@ -57,7 +57,7 @@ echo "build.sh: fetching Hugo $HUGO_VERSION"
 name=hugo_extended_${HUGO_VERSION}_linux-$arch.tar.gz
 curl -fsSL --retry 3 -o "$WORK/$name" "https://github.com/gohugoio/hugo/releases/download/v$HUGO_VERSION/$name" \
   || fail "cannot download $name"
-sum=$(sha256sum "$WORK/$name") || fail "cannot checksum $name"
+sum=$(sha256sum < "$WORK/$name") || fail "cannot checksum $name"
 [ "${sum%% *}" = "$want" ] || fail "checksum mismatch for $name"
 tar -xzf "$WORK/$name" -C "$WORK/bin" hugo
 
