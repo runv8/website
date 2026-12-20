@@ -7,7 +7,7 @@ sh build.sh    # writes the site to public/
 sh check.sh    # checks public/ again: links, anchors, and leftovers
 ```
 
-`build.sh` needs `python3`, `curl`, `git`, `tar`, `sha256sum` and the usual shell tools.
+`build.sh` needs `python3`, `curl`, `git`, `tar`, `sha256sum`, `flock` and the usual shell tools.
 
 ## Fetched tools
 
@@ -19,8 +19,9 @@ Hugo (extended, 0.172.4) and the hugo-book theme (v0.16.0) are not kept in this 
 - The only thing it deletes is the temporary directory it created. An old `public/` is moved into that directory first, so it goes with it.
 - Hugo is not unpacked before its checksum matches, and the theme is not checked out before the fetched commit is the pinned one.
 - A site that fails `check.py` never becomes `public/`.
+- If two builds run in the same checkout at the same time, the one that comes later fails at once.
 
-If a build stops before it reaches the `public/` step because a command is missing, an old `public/` stays where it was. Do not run two builds in the same checkout at once.
+If a build stops before it reaches the `public/` step because a command is missing, an old `public/` stays where it was.
 
 ## Layout
 

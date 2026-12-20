@@ -21,7 +21,7 @@
 #   - Hugo is not unpacked before its checksum matches, and the theme is not
 #     checked out before the fetched commit is the pinned one.
 #   - A tree that fails check.py never becomes public/.
-# Builds in the same checkout at the same time are not supported.
+# A second build started in the same checkout at the same time fails at once.
 set -eu
 umask 022
 
@@ -33,7 +33,7 @@ THEME_COMMIT=c3319fd7fa8fa18f8f2c3dcaa4f7193652f88b15   # tag v0.16.0
 
 fail() { echo "build.sh: $*" >&2; exit 1; }
 
-for c in python3 curl tar sha256sum git uname env mkdir mktemp rm rmdir cp mv sed find; do
+for c in python3 curl tar sha256sum git uname env flock mkdir mktemp rm rmdir cp mv sed find; do
   command -v "$c" >/dev/null 2>&1 || fail "missing command: $c"
 done
 case $(uname -s)-$(uname -m) in
@@ -49,6 +49,11 @@ cd -- "$d" || fail "cannot enter the directory of build.sh"
 ROOT=$PWD
 [ "$ROOT" != / ] || fail "build.sh must not sit in the root directory"
 [ -f "$ROOT/build.sh" ] || fail "run this script as: sh build.sh"
+
+# One build at a time in a checkout: the kernel lock on this file is held until
+# the shell exits (after the clean-up below), and goes with the process if it dies.
+exec 9< "$ROOT/build.sh"
+flock -n 9 || fail "another build is running in this checkout"
 
 WORK=$(mktemp -d "$ROOT/.work.XXXXXX") || fail "cannot create a work directory in $ROOT"
 cleanup() { rm -rf "$WORK"; }
