@@ -1,0 +1,13 @@
+{
+  "name": "runv8",
+  "short_name": "runv8",
+  "start_url": "/docs/",
+  "scope": "/docs/",
+  "display": "standalone",
+  "background_color": "#06182a",
+  "theme_color": "#06182a",
+  "icons": [
+    { "type": "image/png", "src": "/docs/favicon.png", "sizes": "96x96" },
+    { "type": "image/png", "src": "/docs/apple-touch-icon.png", "sizes": "180x180" }
+  ]
+}

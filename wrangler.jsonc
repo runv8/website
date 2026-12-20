@@ -1,0 +1,14 @@
+{
+  // Static site only: no Worker script. Cloudflare serves the files in ./public.
+  "name": "runv8-site",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./public",
+    // An unknown path gets the nearest 404.html with status 404.
+    "not_found_handling": "404-page"
+  },
+  // Served at runv8.dev only: no *.workers.dev address, no preview addresses.
+  "routes": [{ "pattern": "runv8.dev", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false
+}
