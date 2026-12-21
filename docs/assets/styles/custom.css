@@ -1,0 +1,62 @@
+/* Colours and fonts that match the landing page (dark by default; the toggle switches to light). The theme is not modified: only variables are overridden and a few styles added. */
+/* The site serves its own fonts: the same /fonts/ files as the landing page (OFL 1.1, license at /fonts/OFL.txt). */
+@font-face{font-family:"Red Hat Text";src:url(/fonts/red-hat-text.woff2) format("woff2");font-weight:300 700;font-style:normal;font-display:swap}
+@font-face{font-family:"Red Hat Mono";src:url(/fonts/red-hat-mono.woff2) format("woff2");font-weight:300 700;font-style:normal;font-display:swap}
+:root {
+  --rv-bar: 3.5rem;
+  /* Readability: about 80 characters per line, as in the landing page text; side text at 14-15px. */
+  --content-max-width: 42rem; --font-size-smaller: .9375rem; --font-size-smallest: .875rem;
+  --rv-sans: "Red Hat Text", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", Arial, sans-serif;
+  --rv-mono: "Red Hat Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+}
+:root[data-theme="dark"] {
+  --body-background: #06182a; --body-font-color: #e8f1f6;
+  --color-link: #5eeab4; --color-visited-link: #a8f5d6;
+  --gray-100: #0a2238; --gray-200: #173a55; --gray-500: #9bb2c2;
+  --color-accent-default: #5eeab4;
+  --rv-code: #041220; --rv-muted: #9bb2c2; --rv-pale: #f5edd3;
+}
+:root[data-theme="light"] {
+  --color-link: #0b7a5a; --color-visited-link: #0b7a5a; --color-accent-default: #0b7a5a;
+  --rv-code: var(--gray-100); --rv-muted: #4b5b66; --rv-pale: #0b7a5a;
+}
+body { font-family: var(--rv-sans); line-height: 1.6; padding-top: var(--rv-bar); }
+code, pre, kbd, samp { font-family: var(--rv-mono); }
+.markdown pre { background: var(--rv-code); border-radius: .75rem; }
+.markdown code { background: var(--gray-100); border-radius: .35rem; font-size: .9em; }
+.markdown h1, .markdown h2 { letter-spacing: -.02em; font-weight: 800; }
+.markdown hr { background: var(--gray-200); }
+.book-menu a.active { font-weight: 600; }
+
+/* Top bar (same order as the landing page nav: logo, Docs / Examples / GitHub) */
+.rv-topbar {
+  position: fixed; inset: 0 0 auto 0; z-index: 20; height: var(--rv-bar); box-sizing: border-box; padding: 0 1.5rem;
+  display: flex; align-items: center; justify-content: space-between;
+  background: var(--body-background); border-bottom: 1px solid var(--gray-200);
+}
+.rv-brand { display: flex; align-items: center; gap: .6rem; font-weight: 700; font-size: 1.25rem; letter-spacing: -.01em; color: var(--body-font-color) !important; }
+.rv-brand svg { width: 28px; height: 28px; }
+.rv-links { display: flex; align-items: center; gap: .25rem; }
+.rv-links a { color: var(--rv-muted); font-weight: 600; font-size: .95rem; padding: .5rem .75rem; border-radius: .5rem; }
+.rv-links a:hover, .rv-links a:focus-visible { color: var(--body-font-color); background: rgba(94, 234, 180, .08); }
+.book-menu .book-menu-content, .book-toc .book-toc-content { top: var(--rv-bar); }
+html { scroll-padding-top: calc(var(--rv-bar) + 1rem); }
+@media (max-width: 520px) { .rv-topbar { padding: 0 .75rem; } .rv-links a { padding: .5rem; } }
+
+/* Copy button and theme toggle */
+.rv-code { position: relative; }
+.rv-copy {
+  position: absolute; top: .5rem; right: .5rem; display: flex; align-items: center; justify-content: center;
+  width: 2rem; height: 2rem; padding: 0; border: 1px solid var(--gray-200); border-radius: .5rem;
+  background: var(--gray-100); color: var(--body-font-color); cursor: pointer; opacity: 0; transition: opacity .15s;
+}
+.rv-code:hover .rv-copy, .rv-copy:focus-visible { opacity: 1; }
+@media (hover: none) { .rv-copy { opacity: 1; } }
+.rv-theme-toggle {
+  display: flex; align-items: center; justify-content: center; width: 2.25rem; height: 2.25rem; padding: 0; margin-inline-start: .25rem;
+  border: 1px solid var(--gray-200); border-radius: 50%; background: transparent; color: var(--rv-muted); cursor: pointer;
+}
+.rv-theme-toggle:hover, .rv-theme-toggle:focus-visible { color: var(--body-font-color); border-color: rgba(94, 234, 180, .5); }
+@media print { .rv-topbar, .rv-copy { display: none; } body { padding-top: 0; } }
+/* Hugo's syntax highlighting writes colours (the background too) into style attributes; in dark mode, match the landing page code surface. */
+:root[data-theme="dark"] .markdown .highlight pre { background-color: var(--rv-code) !important; }

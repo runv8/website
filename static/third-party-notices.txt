@@ -29,9 +29,9 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 --- Icons in docs/iconset.min.*.svg ---
 
-The icons are distributed with hugo-book v0.16.0.
-Their shapes appear to come from Material Symbols by Google, which is under
-the Apache License 2.0. A copy of that license is at /LICENSE.txt.
+The icons are distributed with hugo-book v0.16.0. They are Material Symbols
+by Google, under the Apache License 2.0. A copy of that license is at
+/LICENSE.txt.
 
 --- MiniSearch 7.2.0 (docs/minisearch.min.js) ---
 
