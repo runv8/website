@@ -18,6 +18,78 @@ together when one of them uses up the Host's memory (see
 [Sharing a Host](#sharing-a-host-what-to-expect)). A Pod that needs its own memory limit uses
 `runv8-dedicated`.
 
+The changes of each version, and the limits that are known, are in [`CHANGELOG.md`](https://github.com/runv8/runv8/blob/main/CHANGELOG.md).
+
+## Quick start
+
+On a fresh x86-64 machine with AlmaLinux or RHEL 10, Debian 13, Ubuntu 24.04 or Fedora 45, as a
+user with `sudo` and network access, first install git, a C/C++ toolchain, GNU Make and, on
+AlmaLinux and RHEL, the kernel modules that k3s needs for Services:
+
+```sh
+# AlmaLinux and RHEL
+sudo dnf install -y git gcc gcc-c++ make tar gzip "kernel-modules-extra-$(uname -r)"
+```
+
+```sh
+# Debian and Ubuntu
+sudo apt-get update && sudo apt-get install -y git gcc g++ make tar gzip curl ca-certificates
+```
+
+```sh
+# Fedora
+sudo dnf install -y git gcc gcc-c++ make tar gzip
+```
+
+If `dnf` does not find the modules of the running kernel, run `sudo dnf upgrade -y`, restart the
+machine and begin again. If a firewall is running, first set it up as the
+[k3s requirements](https://docs.k3s.io/installation/requirements) say.
+
+Then paste these four blocks in order: Go 1.27.5 and Rust 1.100.1, the rusty_v8 archive the Host
+links, k3s and runv8, and the example (2 Pods behind a Service). A block stops at its first
+command that fails; go on to the next one only when none did.
+
+```sh
+cd "$HOME" &&
+  curl -fLO https://go.dev/dl/go1.27.5.linux-amd64.tar.gz &&
+  echo "174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91  go1.27.5.linux-amd64.tar.gz" | sha256sum --check &&
+  sudo tar -C /usr/local -xzf go1.27.5.linux-amd64.tar.gz &&
+  export PATH="/usr/local/go/bin:$PATH" &&
+  curl --proto '=https' --tlsv1.2 -sSfL -o rustup-init.sh https://sh.rustup.rs &&
+  sh rustup-init.sh -y --profile minimal --default-toolchain 1.100.1 &&
+  . "$HOME/.cargo/env"
+```
+
+```sh
+cd "$HOME" &&
+  curl -fL -o librusty_v8-158.1.0.a.gz https://github.com/denoland/rusty_v8/releases/download/v158.1.0/librusty_v8_release_x86_64-unknown-linux-gnu.a.gz &&
+  echo "c5182b69b5530da17d086a99deb595509af439cc26cc3612713087ebd75b7894  librusty_v8-158.1.0.a.gz" | sha256sum --check &&
+  gzip --decompress --stdout librusty_v8-158.1.0.a.gz > librusty_v8-158.1.0.a &&
+  export RUSTY_V8_ARCHIVE="$HOME/librusty_v8-158.1.0.a"
+```
+
+```sh
+curl -fsSL -o install-k3s.sh https://get.k3s.io &&
+  sh install-k3s.sh &&
+  git clone https://github.com/runv8/runv8.git &&
+  cd runv8 &&
+  make &&
+  sudo sh deploy/install.sh &&
+  sudo systemctl restart k3s
+```
+
+```sh
+sudo ./bin/runv8-image -t runv8-http:1 --import examples/http.js &&
+  sudo /usr/local/bin/k3s kubectl apply -f examples/http.yaml &&
+  sudo /usr/local/bin/k3s kubectl rollout status deployment/runv8-http --timeout=120s &&
+  service_ip=$(sudo /usr/local/bin/k3s kubectl get svc runv8-http -o jsonpath='{.spec.clusterIP}') &&
+  curl -f --connect-timeout 2 --retry 10 --retry-delay 1 --retry-connrefused "http://$service_ip/hello"
+```
+
+The last command prints a line that starts with `hello from runv8: GET`. `curl` tries again
+up to 10 times, because the node can need a moment to route a new Service to its Pods.
+[`examples/README.md`](examples/) goes on from here.
+
 ## Install layouts
 
 `deploy/install.sh` installs one of two layouts on a single-node k3s (installed files,
@@ -143,17 +215,16 @@ sudo systemctl start runv8-manager
 
 [`examples/`](examples/) runs a JavaScript module as a Deployment behind a Service:
 `runv8-image` builds a container image from a `.js` file and imports it into k3s,
-`examples/http.yaml` is the Deployment and Service (`examples/hello-pod.yaml` is a single
-Pod), and `examples/README.md` walks through the steps, the shape of `handle` and the
-current limits.
+`examples/http.yaml` is the Deployment and Service, and `examples/README.md` walks through
+the steps, the shape of `handle`, the responses runv8 makes itself and the current limits.
 
 ## Build
 
-Use Go 1.24.2, Rust 1.91.0, a C/C++ toolchain and GNU Make.
-Cargo needs the rusty_v8 152.2.0 archive for the build platform. Set
+Use Go 1.27.5, Rust 1.100.1, a C/C++ toolchain and GNU Make.
+Cargo needs the rusty_v8 158.1.0 archive for the build platform. Set
 `RUSTY_V8_ARCHIVE` to a local copy for offline builds with cached dependencies. CI takes
-`librusty_v8_release_x86_64-unknown-linux-gnu.a.gz` from the v152.2.0 release of
-[denoland/rusty_v8](https://github.com/denoland/rusty_v8/releases/tag/v152.2.0), checks its
+`librusty_v8_release_x86_64-unknown-linux-gnu.a.gz` from the v158.1.0 release of
+[denoland/rusty_v8](https://github.com/denoland/rusty_v8/releases/tag/v158.1.0), checks its
 SHA-256 and unpacks it (see `.github/workflows/check.yml`).
 
 ```sh
@@ -163,7 +234,7 @@ make
 
 The build produces `runv8-manager`, `containerd-shim-runv8-v2`, `runv8-image`
 (built with `-trimpath`) and `runv8-host` (a release build) in `bin/`.
-Deployment requires systemd, cgroup v2, runtime directories and a policy
+Deployment requires systemd 254 or later, cgroup v2, runtime directories and a policy
 file. Building does not install services; `deploy/install.sh` installs
 what `make` built (see `deploy/README.md`).
 
@@ -177,7 +248,7 @@ runs what CI runs: `tools/gate.sh` (`gofmt` of every Go file git knows, build an
 the Go packages, import boundaries, `cargo check`, the module path and the checks on `defer`
 and `recover()` in the product Go code of `cmd` and `internal`), a check that
 `THIRD_PARTY_NOTICES` still lists the Go modules, Rust crates and V8 components the binaries
-are built from, `go test -race ./...`, and the Host's `cargo test` and `cargo clippy`.
+are built from, and the Host's `cargo clippy`.
 It needs the same toolchains and `RUSTY_V8_ARCHIVE` as the build.
 
 ## License
