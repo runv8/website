@@ -8,7 +8,7 @@ weight: 4
 ## Reporting a vulnerability
 
 Please do not open a public issue for a security problem. Report it privately through
-GitHub's "Report a vulnerability" form in this repository's Security tab.
+GitHub's "Report a vulnerability" form in the Security tab of [runv8/runv8](https://github.com/runv8/runv8).
 
 ## Supported versions
 
