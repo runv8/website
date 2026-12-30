@@ -38,9 +38,15 @@ REQUIRED = ['index.html', '404.html', 'docs/index.html', 'docs/404.html', '_head
 BINARY = ('.woff2', '.png')
 
 EMAIL = re.compile(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}')
-# The one path of the deploy guide that is under /var/ (docs/content/deploy.md),
-# allowed only when nothing that continues a path follows it.
-ALLOWED_PATH = re.compile(rb'/var/lib/rancher/k3s/agent/etc/containerd/config-v3\.toml\.d/runv8\.toml(?![\w./-])')
+# The paths of the deploy guide that are under /var/ (docs/content/deploy.md): the default
+# places of k3s and CRI-O. A path that is found is allowed only when it begins with one of
+# these and ends there: at white space, a tag, a quotation mark or the end of the file (in
+# the search data, also at an escaped line break), after at most the punctuation of a sentence.
+ALLOWED_PATH = re.compile(rb'(?:/var/lib/rancher/k3s/agent/etc/containerd/config-v3\.toml\.d/runv8\.toml'
+                          rb'|/var/lib/rancher/k3s/agent/containerd/io\.containerd\.snapshotter\.v1\.overlayfs'
+                          rb'|/var/lib/rancher(?:/k3s/?)?'
+                          rb'|/var/lib/containers'
+                          rb'|/var/run(?:/crio/exits)?)(?=\)?[.,]?\)?(?:[\s<"]|\\n|\Z))')
 # The one line that may hold an email-like string, by file: the SHA-256 of the whole line.
 EMAIL_LINES = {'third-party-notices.txt': '56cf217c303ba47c266a34951e8b84fef21e3de476bd7d36af85f5ba2c2255af'}
 LEAKS = [
@@ -178,9 +184,8 @@ def check_leaks(root, problems):
             continue
         with open(p, 'rb') as f:
             data = f.read()
-        scan = ALLOWED_PATH.sub(b'', data)
         for name, pat in LEAKS:
-            if re.search(pat, scan):
+            if any(not ALLOWED_PATH.match(data, m.start()) for m in re.finditer(pat, data)):
                 problems.append('%s in %s' % (name, rel))
         # Email addresses are looked for in the text as a browser shows it (&#64; is @).
         text = html.unescape(data.decode('utf-8', 'replace'))

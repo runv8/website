@@ -2,17 +2,17 @@
   <div class="wrap">
     <p class="eyebrow">Why runv8</p>
     <h2 id="why-h">Serverless JavaScript, run as Kubernetes Pods.</h2>
-    <p class="sub">V8 isolates pack many small programs into one process. Kubernetes already knows how to place, heal, expose and observe workloads. runv8 joins the two: every isolate is a Pod.</p>
+    <p class="sub">V8 isolates pack many small programs into one process. Kubernetes already knows how to place, heal and expose workloads. runv8 joins the two: what runs in the Pod is an isolate.</p>
     <div class="grid3">
       <div class="card big">
         <svg viewBox="0 0 36 36" aria-hidden="true"><path d="M18 3 31 10.500v15L18 33 5 25.500v-15z"/><circle cx="14" cy="18" r="2.500"/><circle cx="22" cy="18" r="2.500"/></svg>
-        <h3>Every isolate is a Pod</h3>
-        <p>Deployments, Services, probes, restarts and <code>kubectl logs</code> work as they do for the rest of your cluster. runv8 is a RuntimeClass, not another control plane.</p>
+        <h3>A Pod served by an isolate</h3>
+        <p>Deployments, Services, HTTP probes and restarts work as they do for the rest of your cluster. <code>kubectl logs</code> shows an app's output, which is rate-limited and may be dropped. You choose runv8 through a RuntimeClass, not another control plane.</p>
       </div>
       <div class="card big">
         <svg viewBox="0 0 36 36" aria-hidden="true"><rect x="4" y="7" width="28" height="22" rx="4"/><circle cx="11" cy="14" r="2"/><circle cx="18" cy="14" r="2"/><circle cx="25" cy="14" r="2"/><circle cx="11" cy="22" r="2"/><circle cx="18" cy="22" r="2"/><circle cx="25" cy="22" r="2"/></svg>
         <h3>Many Pods, one process</h3>
-        <p>Pods can share a Host, the process that holds V8, instead of each bringing a container of its own. Pods that share a Host can fail together, so sharing is for code you trust.</p>
+        <p>Pods can share a Host, the process that holds V8, instead of each starting a process of its own. If one Pod exhausts the Host's memory, all app containers running on that Host stop together, so sharing is for code you trust.</p>
       </div>
       <div class="card big">
         <svg viewBox="0 0 36 36" aria-hidden="true"><path d="M5 18h26"/><circle cx="23" cy="18" r="4.500"/><path d="M5 11v14M31 11v14"/></svg>
@@ -108,7 +108,7 @@ app-86745d7666-fmvb8  1/1     Running   0          2s</span></pre>
           <li>HTTP handlers written in JavaScript, served by V8 isolates.</li>
           <li>Shared Hosts and dedicated Hosts, chosen per Pod.</li>
           <li>An image from one <code>.js</code> file, with <code>runv8-image</code>.</li>
-          <li>Single-node k3s with containerd, on Linux x86-64.</li>
+          <li>A single Linux x86-64 node, with the containerd of k3s or with CRI-O. With CRI-O at its default socket, <code>kubectl top</code> shows runv8 Pods only with a kubelet feature gate that is alpha in Kubernetes 1.36. <a href="/docs/deploy/#with-cri-o">Read its risks for the node first.</a></li>
         </ul>
       </div>
       <div class="col next">
@@ -116,7 +116,6 @@ app-86745d7666-fmvb8  1/1     Running   0          2s</span></pre>
         <ul>
           <li><code>fetch</code> and asynchronous handlers.</li>
           <li>Scale to zero, and back on the first request.</li>
-          <li>CRI-O, beside containerd.</li>
           <li>Clusters of more than one node.</li>
         </ul>
       </div>
