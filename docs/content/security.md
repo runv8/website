@@ -12,7 +12,7 @@ GitHub's "Report a vulnerability" form in the Security tab of [runv8/runv8](http
 
 ## Supported versions
 
-Only the latest v0.1.x release receives fixes.
+Only the latest v0.2.x release receives fixes.
 
 ## Out of scope
 

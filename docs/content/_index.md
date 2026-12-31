@@ -7,14 +7,19 @@ weight: 1
 
 Run JavaScript tasks in V8 on Linux x86-64 as Kubernetes Pods. A Pod with
 `runtimeClassName: runv8-shared` is served by a V8 isolate: the Pod's own HTTP endpoint (the
-Front, port 8080) calls the module's `handle` function. Kubernetes places, restarts and
-exposes (Service) these Pods like any other, and `kubectl` shows their logs and events. runv8 is
-installed on a single node, for the containerd that k3s brings or for CRI-O (under k3s or another
-Kubernetes distribution). What `kubectl top` shows of these Pods has limits, above all with CRI-O
+Front, port 8080) calls the module's `handle` function, or the `fetch` method of its default export
+as [Cloudflare Workers write it](examples/#modules-written-the-way-cloudflare-workers-are),
+which can also [`fetch()`](examples/#fetch) from other servers over HTTP and HTTPS (the
+responses a module returns are text only so far). Kubernetes places, restarts and exposes (Service)
+these Pods like any other, and `kubectl` shows their logs and events. runv8 is installed on a single
+node, for the containerd that k3s brings or for CRI-O (under k3s or another Kubernetes
+distribution). What `kubectl top` shows of these Pods has limits, above all with CRI-O
 (see [`deploy/README.md`](deploy/)).
 
 A Manager coordinates tasks and runs, inside its own process, each sandbox's TaskService
-(the container task API) and its Front; Hosts run the tasks' isolates.
+(the container task API) and its Front; Hosts run the tasks' isolates. While a Host runs a Pod's
+task, it accepts new connections to the Front itself; for shared Pods grouped by image, and where a
+Host could not take over the Front's socket, the Manager accepts them all.
 
 Pods of `runv8-shared` may share a Host. If one Pod exhausts the Host's memory, all app
 containers running on that Host stop together (see
@@ -126,7 +131,8 @@ if `/usr/local/bin/k3s` is an executable file. No policy setting is needed.
   tasks the Host takes: its heaps and the Host's own cost must fit in it.
 - Both limits are required. A Pod without a CPU limit or without a memory limit is
   refused, and so is one whose memory limit is below 192 MiB (the Host's own cost plus one
-  task's heap).
+  task's heap). The Host has 5 seconds to start within these limits, so with a very small
+  CPU limit the Pod may never run.
 - A refused Pod stays in `ContainerCreating`. `kubectl describe pod` shows a
   `FailedCreatePodSandBox` event whose message carries the reason: `pod_limits_required`
   for the limits above. `handler_not_served` means the Manager that took the Pod does not
@@ -167,10 +173,15 @@ after that.
 | CPU and memory (memory at least 192 MiB) | **refused**: `pod_limits_declared` | passes runv8's check |
 
 A refused Pod stays in `ContainerCreating`; the reason is in the `FailedCreatePodSandBox` event
-of `kubectl describe pod`, with the limits the Pod declared and their values. `requests` are
+of `kubectl describe pod`, with the limits the Pod declared and their values and, when it has both
+but too little memory, the least memory limit that is taken (`memory_needed`, in bytes). `requests` are
 not limits and are accepted by both. In a namespace whose `LimitRange` gives every Pod CPU
 and memory limits, use `runv8-dedicated`: a `runv8-shared` Pod is refused there although it
 wrote none, and kubelet keeps retrying it.
+
+The memory of a shared Host, what is counted for a Host itself and the heap of a container can be
+changed in `/etc/runv8/config.json` (see [Settings](deploy/#settings-etcrunv8configjson));
+the figures on this page, such as 192 MiB, are the defaults.
 
 ## Which Pods share a Host
 
@@ -264,7 +275,10 @@ make
 The build produces `runv8-manager`, `containerd-shim-runv8-v2`, `runv8-image`
 (built with `-trimpath`) and `runv8-host` (a release build) in `bin/`.
 Deployment requires systemd 254 or later (checked with 255, 257 and 262), cgroup v2 with
-`cgroup.kill` (Linux 5.14 or later), runtime directories and a policy file. The Managers and the
+`cgroup.kill` (Linux 5.14 or later), runtime directories and a policy file. A Host needs to be allowed
+524288 open files and does not start with less. The units that run shared Hosts set this
+(`LimitNOFILE=` in `runv8-gw@.service`, and in `runv8-manager.service` of the single-Manager layout),
+and a dedicated Host is given it with its own unit. The Managers and the
 Gateways run as root on the node itself, not in a container; dedicated Hosts, and the Hosts of a
 Gateway, run as UID/GID 61001. In the single-Manager layout a shared Host runs as root too. A service
 that starts Hosts needs the memory controller for its cgroup, and first tries what else it needs there:
