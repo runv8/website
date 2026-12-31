@@ -58,18 +58,16 @@
 <section class="code" aria-labelledby="code-h">
   <div class="wrap">
     <p class="eyebrow">Write a function. Apply a Pod.</p>
-    <h2 id="code-h">Your module exports <code style="font-size:.9em;color:var(--mint)">handle</code>. Kubernetes does the rest.</h2>
-    <p class="sub">Once runv8 is installed on the node, one line of the Pod's spec chooses it.</p>
+    <h2 id="code-h">Your module's default export has a <code style="font-size:.9em;color:var(--mint)">fetch</code> method. Kubernetes does the rest.</h2>
+    <p class="sub">The module has the shape of a Cloudflare Worker, with <a href="/docs/examples/#modules-written-the-way-cloudflare-workers-are">part of the Workers API</a> so far. Once runv8 is installed on the node, one line of the Pod's spec chooses it.</p>
     <div class="panes">
       <div class="pane">
         <div class="bar-top"><b></b><b></b><b></b><span>app.js</span></div>
-<pre><span class="k">export function</span> <span class="f">handle</span>(request) {
-  <span class="k">return</span> {
-    status: <span class="n">200</span>,
-    headers: { <span class="s">"content-type"</span>: <span class="s">"text/plain"</span> },
-    body: <span class="s">`hello: ${request.method} ${request.url}\n`</span>,
-  };
-}</pre>
+<pre><span class="k">export default</span> {
+  <span class="k">async</span> <span class="f">fetch</span>(request, env, ctx) {
+    <span class="k">return new</span> <span class="f">Response</span>(<span class="s">"Hello "</span> + request.url);
+  },
+};</pre>
       </div>
       <div class="pane">
         <div class="bar-top"><b></b><b></b><b></b><span>app.yaml (excerpt)</span></div>
@@ -103,18 +101,20 @@ app-86745d7666-fmvb8  1/1     Running   0          2s</span></pre>
     <p class="sub">runv8 is young. This is what works now and what comes after it.</p>
     <div class="road">
       <div class="col">
-        <h3>Today<span>v0.1</span></h3>
+        <h3>Today<span>v0.2</span></h3>
         <ul>
-          <li>HTTP handlers written in JavaScript, served by V8 isolates.</li>
+          <li>JavaScript served by V8 isolates: a module written the way Cloudflare Workers are, or one that exports a plain <code>handle</code> function.</li>
+          <li><code>fetch()</code> from Worker-style modules to other servers, over HTTP and HTTPS and from the Pod's own network.</li>
           <li>Shared Hosts and dedicated Hosts, chosen per Pod.</li>
           <li>An image from one <code>.js</code> file, with <code>runv8-image</code>.</li>
+          <li>Memory limits, and two limits of <code>fetch()</code>, set in a file on the node.</li>
           <li>A single Linux x86-64 node, with the containerd of k3s or with CRI-O. With CRI-O at its default socket, <code>kubectl top</code> shows runv8 Pods only with a kubelet feature gate that is alpha in Kubernetes 1.36. <a href="/docs/deploy/#with-cri-o">Read its risks for the node first.</a></li>
         </ul>
       </div>
       <div class="col next">
         <h3>Next</h3>
         <ul>
-          <li><code>fetch</code> and asynchronous handlers.</li>
+          <li>More of the Workers API, such as <code>URL</code>, streamed bodies and <code>ctx.waitUntil()</code>.</li>
           <li>Scale to zero, and back on the first request.</li>
           <li>Clusters of more than one node.</li>
         </ul>
